@@ -36,6 +36,10 @@ const CRASH_STDERR_LINES: usize = 20;
 /// to the report directory. Only orders the queue; never part of any result.
 pub const TIMES_FILE: &str = "times.tsv";
 
+/// Subdirectory of the report directory that holds each unit's case times,
+/// `<unit>.tsv` (see [`crate::runner::case_times_tsv`]).
+pub const CASE_TIMES_DIR: &str = "cases";
+
 /// Command-line flags that take a value (forwarded to children with it).
 const VALUE_FLAGS: &[&str] = &[
     "--seeds",

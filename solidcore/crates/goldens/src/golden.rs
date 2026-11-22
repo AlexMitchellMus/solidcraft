@@ -600,6 +600,32 @@ mod tests {
     }
 
     #[test]
+    fn a_report_dir_keeps_one_time_per_case_in_run_order() {
+        let dir = crate::case::repo_root()
+            .join("bin")
+            .join(format!("goldens-case-times-test-{}", std::process::id()));
+        let ctx = CaseContext {
+            root: std::env::temp_dir(),
+            seeds: 0,
+        };
+        let opts = RunOptions {
+            case_times: Some(dir.clone()),
+            ..RunOptions::default()
+        };
+        let g = Golden::new();
+        let none = KnownFailing::new();
+        let _ = check_unit(&Named(vec!["b", "a"]), &ctx, &opts, &g, &none, false);
+        let text = std::fs::read_to_string(dir.join("golden.test.tsv"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let text = text.unwrap();
+        let rows: Vec<(&str, &str)> = text.lines().filter_map(|l| l.split_once('\t')).collect();
+        assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), ["b", "a"]);
+        assert!(rows.iter().all(|r| r.1.parse::<u128>().is_ok()), "{text}");
+        // No report directory, no file.
+        assert!(RunOptions::default().case_times.is_none());
+    }
+
+    #[test]
     fn a_known_failure_runs_without_a_golden_line_and_a_stale_entry_fails() {
         let ctx = CaseContext {
             root: std::env::temp_dir(),

@@ -291,4 +291,17 @@ jobs:
       - name: Every unit against its golden
         run: |
           chmod +x dist/goldens
-          dist/goldens --all --goldens --jobs 0 --no-report
+          dist/goldens --all --goldens --jobs 0 --report-dir reports/goldens
+      # Each unit's and each case's time (scripts/ci/goldens_times.py), for spotting slowdowns.
+      - name: Upload the golden times
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: goldens-times
+          path: reports/goldens/
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Slowest units and cases
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 -I scripts/ci/goldens_times.py --now reports/goldens >> "$GITHUB_STEP_SUMMARY"

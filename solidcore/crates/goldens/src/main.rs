@@ -12,7 +12,8 @@
 //!          --dump-smb <dir>   # the bodies each case measures, as `<dir>/<unit>/<case>.<label>.<n>.smb`
 //!          (`goldens::dump`; off by default)
 //!          --jobs N (-j; default 1, 0 = all cores)   # units in N child processes (`goldens::jobs`)
-//!          --report-dir <dir>  --no-report   # where `--jobs` keeps its unit times
+//!          --report-dir <dir>  --no-report   # where `--jobs` keeps its unit times (`times.tsv`)
+//!          and every run with a report keeps its case times (`cases/<unit>.tsv`)
 //! cargo run -p goldens -- --ssi-corpus [--tol 1e-6|default] [--jobs N] [glob]
 //! cargo run -p goldens -- --solidcraft-cases [glob]
 //! cargo run -p goldens -- --step-corpus [--constructor] [--jobs N] [glob]
@@ -233,18 +234,32 @@ fn main() -> ExitCode {
         return usage_error("nothing to run");
     }
 
+    // A serial run keeps case times only where `--report-dir` says; a `--jobs` run hands
+    // its children the report directory (below), so they keep theirs there.
+    let case_times = if args.no_report {
+        None
+    } else {
+        args.report_dir
+            .as_ref()
+            .map(|d| d.join(goldens::jobs::CASE_TIMES_DIR))
+    };
     let opts = RunOptions {
         filter: args.filter.clone(),
         dump_smb: args.dump_smb.clone(),
+        case_times,
     };
 
     let jobs = goldens::jobs::resolve(args.jobs.unwrap_or(1)).min(wanted.len());
     if jobs > 1 {
-        let fwd = goldens::jobs::forwarded_args(&raw);
+        let mut fwd = goldens::jobs::forwarded_args(&raw);
         let report_dir = args
             .report_dir
             .clone()
             .unwrap_or_else(|| root.join("reports").join("goldens"));
+        if !args.no_report && args.report_dir.is_none() {
+            fwd.push("--report-dir".into());
+            fwd.push(report_dir.display().to_string());
+        }
         let times = (!args.no_report).then(|| report_dir.join(goldens::jobs::TIMES_FILE));
         if let Some(dir) = times.as_deref().and_then(Path::parent) {
             if let Err(e) = std::fs::create_dir_all(dir) {

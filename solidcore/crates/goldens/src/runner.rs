@@ -58,6 +58,18 @@ pub struct RunOptions {
     /// `--dump-smb`: write the bodies each case measures under this directory
     /// ([`crate::dump`]).
     pub dump_smb: Option<std::path::PathBuf>,
+    /// `--report-dir`: write each case's run time to `<dir>/<unit>.tsv`
+    /// ([`case_times_tsv`]). Only a record for spotting slow cases; never part of a result.
+    pub case_times: Option<std::path::PathBuf>,
+}
+
+/// One unit's case times as `<case>\t<microseconds>` lines, in run order.
+pub fn case_times_tsv(times: &[(String, std::time::Duration)]) -> String {
+    use std::fmt::Write as _;
+    times.iter().fold(String::new(), |mut out, (name, t)| {
+        let _ = writeln!(out, "{name}\t{}", t.as_micros());
+        out
+    })
 }
 
 fn fnv1a64(s: &str) -> u64 {
@@ -117,6 +129,7 @@ pub fn each_rust_output(
     if reverse {
         cases.reverse();
     }
+    let mut times = Vec::with_capacity(cases.len());
     for case in &cases {
         // stop only a dump this iteration started: a caller's own `dump::capture` stays
         let started = if let Some(dir) = &opts.dump_smb {
@@ -125,11 +138,22 @@ pub fn each_rust_output(
         } else {
             false
         };
+        let start = std::time::Instant::now();
         let out = guarded(|| unit.run_rust(case));
+        times.push((case.name.clone(), start.elapsed()));
         if started {
             crate::dump::stop();
         }
         f(case, out);
+    }
+    if let Some(dir) = &opts.case_times {
+        let path = dir.join(format!("{}.tsv", unit.id()));
+        // A record only: a file that cannot be written does not change the unit's result.
+        if let Err(e) = std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(&path, case_times_tsv(&times)))
+        {
+            eprintln!("goldens: {}: {e}", path.display());
+        }
     }
     Ok(())
 }

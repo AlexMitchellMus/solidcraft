@@ -1438,6 +1438,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.solidcore == 'true'
     runs-on: ${{ matrix.runner }}
+    # actions: read lets "Golden times against main" download main's solidcore-goldens-times.
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: ${{ vars.CI_RUNNER && 180 || 60 }}
     strategy:
       fail-fast: false
@@ -1572,8 +1576,41 @@ jobs:
           retention-days: 30
       # Also when the rig failed: SolidCore runs the two as separate jobs.
       - name: Every unit against its golden
+        id: goldens
         if: ${{ !cancelled() && matrix.check == 'kernel rig and goldens' && steps.binaries.outcome == 'success' }}
-        run: dist/goldens --all --goldens --jobs 0 --no-report
+        # reports/goldens: each unit's wall time (times.tsv) and each case's (cases/<unit>.tsv).
+        run: dist/goldens --all --goldens --jobs 0 --report-dir reports/goldens
+      # Kept 90 days, so a slowdown can be traced to the run (and the change) that brought it.
+      - name: Upload the golden times
+        if: ${{ !cancelled() && steps.goldens.outcome != 'skipped' && matrix.check == 'kernel rig and goldens' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: solidcore-goldens-times
+          path: solidcore/reports/goldens/
+          if-no-files-found: ignore
+          retention-days: 90
+      # The slowest units and cases, and those much slower than the latest run on main that kept
+      # its times, in the job summary (scripts/ci/goldens_times.py). A hint, never a failure:
+      # runner speed varies from run to run.
+      - name: Golden times against main
+        if: ${{ !cancelled() && steps.goldens.outcome != 'skipped' && matrix.check == 'kernel rig and goldens' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=()
+          runs=$(gh run list -R "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push \
+                   --status completed --limit 30 --json databaseId -q '.[].databaseId' || true)
+          for id in $runs; do
+            if gh run download "$id" -R "$GITHUB_REPOSITORY" -n solidcore-goldens-times \
+                 -D "$RUNNER_TEMP/goldens-base"; then
+              base=(--base "$RUNNER_TEMP/goldens-base")
+              echo "Base: run $id"
+              break
+            fi
+          done
+          python3 -I scripts/ci/goldens_times.py --now reports/goldens "${base[@]}" \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compile solidcore for wasm32
         if: matrix.check == 'wasm'

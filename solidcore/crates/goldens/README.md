@@ -44,7 +44,7 @@ nice -n 10 cargo test -p goldens              # the harness's and the runners' o
 | `--filter S` | only cases whose name contains `S` |
 | `--seeds N` | generated cases per unit (default 16; the goldens hold 16) |
 | `--jobs N` / `-j N` | N units at a time, each in its own child process (default 1; 0 = every core); the output is the same as a serial run's |
-| `--report-dir D` / `--no-report` | where `--jobs` keeps each unit's wall time (`times.tsv`, default `reports/goldens/`), which orders the next run's queue / keep none |
+| `--report-dir D` / `--no-report` | where `--jobs` keeps each unit's wall time (`times.tsv`, default `reports/goldens/`), which orders the next run's queue, and each case's run time (`cases/<unit>.tsv`, also written by a serial run given `--report-dir`) / keep none. `scripts/ci/goldens_times.py --now D [--base D2]` lists the slowest units and cases and what got slower; CI keeps `reports/goldens/` as the `solidcore-goldens-times` artifact and puts that report in the job summary |
 | `--digest-dir D` | Rust outputs as digests, no golden ([below](#digests-native-against-wasm32)) |
 | `--list` | registered units and their case counts |
 | `--ssi-corpus`, `--solidcraft-cases`, `--step-corpus` | correctness reports, not the gate ([below](#--ssi-corpus-exact-ground-truth-ssi-corpus)) |
